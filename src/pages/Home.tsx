@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useRenProfile } from '../hooks/useRenProfile';
+import { useDocuments } from '../hooks/useDocuments';
 import { ProfileCompletionBanner } from '../components/ProfileCompletionBanner';
-import { Building2, TrendingUp, Users, FileText } from 'lucide-react';
+import { Building2, TrendingUp, Users, FileText, AlertCircle, ChevronRight } from 'lucide-react';
 import { BottomNav } from '../components/BottomNav';
+import { differenceInDays } from 'date-fns';
 
 export const Home: React.FC = () => {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { isProfileComplete } = useRenProfile(user?.id);
+  const { documents } = useDocuments(user?.id);
   const [showBanner, setShowBanner] = useState(false);
   const userName = user?.user_metadata?.full_name || 'User';
 
@@ -23,10 +28,20 @@ export const Home: React.FC = () => {
     localStorage.setItem('profileBannerDismissed', 'true');
   };
 
+  const upcomingDeadlines = documents.filter(doc => {
+    if (!doc.deadline_reminder || !doc.deadline_date) return false;
+    const daysUntil = differenceInDays(new Date(doc.deadline_date), new Date());
+    return daysUntil >= 0 && daysUntil <= 14;
+  }).sort((a, b) => {
+    const daysA = differenceInDays(new Date(a.deadline_date!), new Date());
+    const daysB = differenceInDays(new Date(b.deadline_date!), new Date());
+    return daysA - daysB;
+  });
+
   const stats = [
     { icon: Building2, label: 'Active Listings', value: '12', color: 'bg-blue-100 text-blue-600' },
     { icon: Users, label: 'Clients', value: '28', color: 'bg-green-100 text-green-600' },
-    { icon: FileText, label: 'Documents', value: '45', color: 'bg-purple-100 text-purple-600' },
+    { icon: FileText, label: 'Documents', value: documents.length.toString(), color: 'bg-purple-100 text-purple-600' },
     { icon: TrendingUp, label: 'This Month', value: 'RM 85K', color: 'bg-orange-100 text-orange-600' },
   ];
 
@@ -60,6 +75,42 @@ export const Home: React.FC = () => {
 
       <div className="px-6 -mt-6">
         {showBanner && <ProfileCompletionBanner onDismiss={handleDismissBanner} />}
+
+        {upcomingDeadlines.length > 0 && (
+          <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 mb-6">
+            <div className="flex items-center gap-2 mb-3">
+              <AlertCircle size={20} className="text-amber-600" />
+              <h2 className="text-lg font-bold text-amber-900">Upcoming Deadlines</h2>
+            </div>
+            <div className="space-y-2">
+              {upcomingDeadlines.map(doc => {
+                const daysUntil = differenceInDays(new Date(doc.deadline_date!), new Date());
+                return (
+                  <button
+                    key={doc.id}
+                    onClick={() => navigate(`/documents/${doc.id}`)}
+                    className="w-full flex items-center justify-between p-3 bg-white rounded-xl hover:bg-amber-50 transition-colors"
+                  >
+                    <div className="text-left">
+                      <p className="font-semibold text-gray-900">{doc.doc_type}</p>
+                      {doc.property_address && (
+                        <p className="text-sm text-gray-600">{doc.property_address}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`text-sm font-semibold ${
+                        daysUntil <= 3 ? 'text-red-600' : 'text-amber-600'
+                      }`}>
+                        {daysUntil === 0 ? 'Today' : `${daysUntil}d left`}
+                      </span>
+                      <ChevronRight size={16} className="text-gray-400" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
           <h2 className="text-lg font-bold text-[#1A3C5E] mb-4">Quick Stats</h2>
